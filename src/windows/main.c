@@ -9,7 +9,6 @@
 #include <setupapi.h>
 #include <hidsdi.h>
 #include <shellapi.h>
-#include <shlobj.h>
 #include <stdio.h>
 #include <wchar.h>
 #include "../protocol.h"
@@ -84,12 +83,16 @@ static const char *sensors_open(const wchar_t *folder)
     wchar_t path[MAX_PATH] = { 0 };
     HMODULE lib;
     HANDLE file;
-    DWORD size = 0;
+    DWORD size = 0, bytes = sizeof path - sizeof *path;
     open_fn p_open;
     load_fn p_load;
 
-    /* Not from the environment: a user can change what an elevated task inherits. */
-    if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, SHGFP_TYPE_CURRENT, path)))
+    /*
+     * From HKLM, not the environment: a user can change what an elevated task
+     * inherits. (The shell's folder functions would work but load far more.)
+     */
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion",
+                     L"ProgramFilesDir", RRF_RT_REG_SZ, NULL, path, &bytes) != ERROR_SUCCESS)
         return "no Program Files folder";
     wcsncat(path, L"\\PawnIO\\PawnIOLib.dll", MAX_PATH - wcslen(path) - 1);
     lib = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
