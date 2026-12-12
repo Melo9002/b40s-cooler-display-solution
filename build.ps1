@@ -15,9 +15,13 @@ function Invoke-Zig { & $zig @args; if ($LASTEXITCODE) { throw "zig failed: $arg
 New-Item -ItemType Directory -Force build, dist | Out-Null
 $target = @('-target', 'x86_64-windows-gnu')
 
-Invoke-Zig cc @target -Wall -Wextra -Werror tests\test_protocol.c -o build\test_protocol.exe
-& .\build\test_protocol.exe
-if ($LASTEXITCODE) { throw 'Tests failed.' }
+foreach ($test in 'test_protocol', 'test_sensors') {
+    Invoke-Zig cc @target -Wall -Wextra -Werror "tests\$test.c" -o "build\$test.exe"
+    & ".\build\$test.exe"
+    if ($LASTEXITCODE) { throw 'Tests failed.' }
+}
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_installer.ps1
+if ($LASTEXITCODE) { throw 'Installer tests failed.' }
 
 Invoke-Zig rc -- src\windows\app.rc build\app.res
 Invoke-Zig cc @target -Os -s -municode -Wall -Wextra src\windows\main.c build\app.res `

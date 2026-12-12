@@ -20,7 +20,7 @@ flowchart TD
 3. **Bar:** temperature / 10, at most 10.
 4. **Send:** put the digits into a 64-byte report ([protocol](PROTOCOL.md)) and send it over USB.
 
-If a reading fails, nothing is sent. If the reports stop, the cooler turns its display off.
+If a reading fails or is implausible (0 °C or less, over 125 °C, over 500 W), nothing is sent. If the reports stop, the cooler turns its display off.
 
 ## Why there are two startup pieces
 

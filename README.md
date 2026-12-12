@@ -22,8 +22,8 @@ Measured on a Ryzen 5 5500 over one minute or more (driver memory not included i
 | Part | Supported |
 |---|---|
 | Display | USB `1A2C:4D84` (tested on one B40S DIG V2) |
-| CPU | AMD Ryzen (developed for Zen 3). Intel is not supported |
-| Windows | 10 and 11, 64-bit |
+| CPU | Tested only on a Ryzen 5 5500 (Zen 3). Other Ryzen CPUs may work, untested. Intel is not supported |
+| Windows | 64-bit. Tested only on Windows 11 (build 22000) |
 | Linux | Not yet |
 
 ## Install
@@ -31,9 +31,11 @@ Measured on a Ryzen 5 5500 over one minute or more (driver memory not included i
 1. Download and unzip the release.
 2. Double-click `Install.cmd` and accept the administrator prompt.
 
-The installer adds the [PawnIO](https://pawnio.eu) driver if it is missing (using `winget`), downloads its AMD module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) with a checksum check, reads your sensors once, then turns off COOLLEO-DIG's startup task so the two do not fight over the display.
+The installer adds the [PawnIO](https://pawnio.eu) driver if it is missing (using `winget`), downloads its AMD module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) with a checksum check, checks your sensors, then turns off COOLLEO-DIG's startup task so the two do not fight over the display. If the check fails on an upgrade, the version you already have stays as it is.
 
-Options: `Install.cmd -Fahrenheit`, `Install.cmd -KeepVendorApp`. To remove: run `uninstall.ps1` in `C:\Program Files\B40SDisplay`.
+Run it from your own administrator account, not by typing another account's password.
+
+Options: `Install.cmd -Fahrenheit`, and `Install.cmd -KeepVendorApp`, which installs without starting it and leaves COOLLEO-DIG in charge. To remove: run `uninstall.ps1` in `C:\Program Files\B40SDisplay`.
 
 ## Before you install: online games
 
@@ -41,7 +43,7 @@ Reading Ryzen temperature and power needs a kernel driver (PawnIO). Some anti-ch
 
 ## Readings
 
-Temperature is the CPU's `Tctl/Tdie` and power is the whole processor package. The vendor app can pick other sensors, so its numbers may differ.
+Temperature is the CPU's `Tctl` and power is the whole processor package. On the tested CPU `Tctl` equals `Tdie`; some older Ryzen models add an offset to `Tctl`, and on those the figure would read high. The vendor app can pick other sensors, so its numbers may differ.
 
 ## Security
 

@@ -9,9 +9,11 @@
 #include <setupapi.h>
 #include <hidsdi.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdio.h>
 #include <wchar.h>
 #include "../protocol.h"
+#include "../sensors.h"
 
 #define TASK_NAME   L"B40S Cooler Display"
 #define DEVICE_ID   L"vid_1a2c&pid_4d84"
@@ -41,19 +43,13 @@ static BOOL read_temperature(int *celsius)
     ULONG64 raw;
     BOOL ok;
     DWORD wait;
-    int milli;
 
     /* Other monitoring tools share the SMN access registers. */
     wait = WaitForSingleObject(pci_mutex, 100);
     if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return FALSE;
     ok = pawn_read("ioctl_read_smn", SMN_TCTL, &raw);
     ReleaseMutex(pci_mutex);
-    if (!ok) return FALSE;
-
-    milli = (int)((raw >> 21) & 0x7FF) * 125;
-    if ((raw & 0x80000) || (raw & 0x30000) == 0x30000) milli -= 49000;
-    *celsius = milli / 1000;
-    return TRUE;
+    return ok && b40s_temperature((uint32_t)raw, celsius);
 }
 
 /* Average package power since the previous call. */
@@ -65,24 +61,20 @@ static BOOL read_power(int *watts)
     ULONG64 raw;
     LARGE_INTEGER now;
     double seconds;
-    DWORD energy;
-    BOOL primed = last_time.QuadPart != 0;
+    BOOL ok, primed = last_time.QuadPart != 0;
 
     if (joules_per_unit == 0) {
         if (!pawn_read("ioctl_read_msr", MSR_POWER_UNIT, &raw)) return FALSE;
-        joules_per_unit = 1.0 / (double)(1ULL << ((raw >> 8) & 0x1F));
+        joules_per_unit = b40s_energy_unit(raw);
         QueryPerformanceFrequency(&frequency);
     }
     if (!pawn_read("ioctl_read_msr", MSR_PKG_ENERGY, &raw)) return FALSE;
     QueryPerformanceCounter(&now);
-    energy = (DWORD)raw;
     seconds = (double)(now.QuadPart - last_time.QuadPart) / (double)frequency.QuadPart;
-    /* DWORD subtraction handles counter wrap-around. */
-    *watts = primed && seconds > 0 ? (int)((DWORD)(energy - last_energy) * joules_per_unit / seconds) : 0;
-    last_energy = energy;
+    ok = primed && b40s_power(last_energy, (uint32_t)raw, joules_per_unit, seconds, watts);
+    last_energy = (DWORD)raw;
     last_time = now;
-    /* A long gap (sleep, hibernate) can wrap more than once: skip that sample. */
-    return primed && seconds < 30;
+    return ok;
 }
 
 /* Returns NULL on success, otherwise what went wrong. */
@@ -92,12 +84,13 @@ static const char *sensors_open(const wchar_t *folder)
     wchar_t path[MAX_PATH] = { 0 };
     HMODULE lib;
     HANDLE file;
-    DWORD size = 0, n;
+    DWORD size = 0;
     open_fn p_open;
     load_fn p_load;
 
-    n = GetEnvironmentVariableW(L"ProgramW6432", path, MAX_PATH);
-    if (!n || n >= MAX_PATH) return "no Program Files folder";
+    /* Not from the environment: a user can change what an elevated task inherits. */
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, SHGFP_TYPE_CURRENT, path)))
+        return "no Program Files folder";
     wcsncat(path, L"\\PawnIO\\PawnIOLib.dll", MAX_PATH - wcslen(path) - 1);
     lib = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!lib) return "PawnIO is not installed";
@@ -256,6 +249,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
             }
             if (++attempts >= 5) {
                 if (!good) write_line(check, "sensor reads failed");
+                display = display_open(); /* looks for it, sends nothing */
+                write_line(check, display == INVALID_HANDLE_VALUE ? "display: not found" : "display: found");
                 return good ? 0 : 3;
             }
             continue;
