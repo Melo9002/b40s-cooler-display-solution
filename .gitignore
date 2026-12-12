@@ -1,0 +1,7 @@
+# Local investigation notes: machine details and vendor-derived output. Never publish.
+private-notes/
+build/
+dist/
+*.bin
+settings.ini
+__pycache__/
