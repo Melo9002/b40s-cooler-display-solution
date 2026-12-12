@@ -16,7 +16,7 @@ static int b40s_temperature(uint32_t raw, int *celsius)
     int milli = (int)((raw >> 21) & 0x7FF) * 125;
 
     if ((raw & 0x80000) || (raw & 0x30000) == 0x30000) milli -= 49000;
-    if (milli <= 0 || milli > B40S_MAX_TEMP_C * 1000) return 0;
+    if (milli < 1000 || milli > B40S_MAX_TEMP_C * 1000) return 0;
     *celsius = milli / 1000;
     return 1;
 }
@@ -37,6 +37,9 @@ static int b40s_power(uint32_t before, uint32_t after, double joules_per_unit,
     double w;
 
     if (!(seconds > 0) || seconds >= B40S_MAX_GAP_SECONDS) return 0;
+    /* Reject intervals that could hide a full counter cycle at plausible power. */
+    if (!(joules_per_unit > 0 && joules_per_unit <= 1.0)
+        || seconds * B40S_MAX_WATTS >= 4294967296.0 * joules_per_unit) return 0;
     /* Unsigned subtraction handles a single wrap-around. */
     w = (double)(uint32_t)(after - before) * joules_per_unit / seconds;
     /* A counter that was reset looks like an enormous wrap. */

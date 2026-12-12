@@ -3,7 +3,7 @@
  * No window, no network, one USB report per second.
  *
  *   b40s-display.exe                 run (starts the elevated task if not elevated)
- *   b40s-display.exe --check <file>  write five sensor readings to a file, send nothing
+ *   b40s-display.exe --check          report sensor status to stdout, send nothing
  */
 #include <windows.h>
 #include <setupapi.h>
@@ -63,12 +63,15 @@ static BOOL read_power(int *watts)
     BOOL ok, primed = last_time.QuadPart != 0;
 
     if (joules_per_unit == 0) {
-        if (!pawn_read("ioctl_read_msr", MSR_POWER_UNIT, &raw)) return FALSE;
+        if (!pawn_read("ioctl_read_msr", MSR_POWER_UNIT, &raw)
+            || !QueryPerformanceFrequency(&frequency)) return FALSE;
         joules_per_unit = b40s_energy_unit(raw);
-        QueryPerformanceFrequency(&frequency);
     }
-    if (!pawn_read("ioctl_read_msr", MSR_PKG_ENERGY, &raw)) return FALSE;
-    QueryPerformanceCounter(&now);
+    if (!pawn_read("ioctl_read_msr", MSR_PKG_ENERGY, &raw) || !QueryPerformanceCounter(&now)) {
+        last_time.QuadPart = 0;
+        return FALSE;
+    }
+    /* QPC includes sleep and hibernation on Windows. */
     seconds = (double)(now.QuadPart - last_time.QuadPart) / (double)frequency.QuadPart;
     ok = primed && b40s_power(last_energy, (uint32_t)raw, joules_per_unit, seconds, watts);
     last_energy = (DWORD)raw;
@@ -123,10 +126,12 @@ static const char *sensors_open(const wchar_t *folder)
 static BOOL is_display(HANDLE h)
 {
     PHIDP_PREPARSED_DATA data;
+    HIDD_ATTRIBUTES attributes = { sizeof attributes, 0, 0, 0 };
     HIDP_CAPS caps;
     BOOL match;
 
-    if (!HidD_GetPreparsedData(h, &data)) return FALSE;
+    if (!HidD_GetAttributes(h, &attributes) || attributes.VendorID != 0x1A2C
+        || attributes.ProductID != 0x4D84 || !HidD_GetPreparsedData(h, &data)) return FALSE;
     match = HidP_GetCaps(data, &caps) == HIDP_STATUS_SUCCESS && caps.UsagePage == 0xFF01
             && caps.Usage == 1 && caps.FeatureReportByteLength == B40S_REPORT_LEN;
     HidD_FreePreparsedData(data);
@@ -194,19 +199,20 @@ static int start_task(void)
     return 0;
 }
 
-static void write_line(const wchar_t *file, const char *text)
+static BOOL write_line(const char *text)
 {
-    FILE *f = _wfopen(file, L"a");
-    if (f) {
-        fprintf(f, "%s\n", text);
-        fclose(f);
-    }
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD bytes, length = (DWORD)strlen(text);
+
+    return out && out != INVALID_HANDLE_VALUE
+           && WriteFile(out, text, length, &bytes, NULL) && bytes == length
+           && WriteFile(out, "\r\n", 2, &bytes, NULL) && bytes == 2;
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
 {
     wchar_t folder[MAX_PATH] = { 0 }, ini[MAX_PATH] = { 0 }, *slash, **argv;
-    const wchar_t *check = NULL;
+    BOOL check;
     const char *error;
     HANDLE display = INVALID_HANDLE_VALUE;
     BYTE report[B40S_REPORT_LEN];
@@ -214,15 +220,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     char line[128] = { 0 };
 
     (void)instance; (void)previous; (void)command_line; (void)show;
-    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)) return 1;
 
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (argv && argc == 3 && wcscmp(argv[1], L"--check") == 0) check = argv[2];
+    if (!argv) return 1;
+    check = argc == 2 && wcscmp(argv[1], L"--check") == 0;
+    LocalFree(argv);
+    if (argc != 1 && !check) return 1;
     if (!is_elevated()) return check ? 1 : start_task();
 
     if (!check) {
-        CreateMutexW(NULL, FALSE, L"Local\\b40s-display");
-        if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+        HANDLE single_instance = CreateMutexW(NULL, FALSE, L"Global\\b40s-display");
+        DWORD status = GetLastError();
+
+        if (!single_instance) return 1;
+        /* Keep the mutex handle open for the lifetime of the process. */
+        if (status == ERROR_ALREADY_EXISTS) return 0;
     }
 
     if (!GetModuleFileNameW(NULL, folder, MAX_PATH - 1)) return 1;
@@ -233,7 +246,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     error = sensors_open(folder);
     if (error) {
-        if (check) write_line(check, error);
+        if (check) write_line(error);
         return 2;
     }
     read_power(&watts); /* first call only records the starting point */
@@ -247,13 +260,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         if (check) {
             if (ok) {
                 _snprintf(line, sizeof line - 1, "temp=%d C  package power=%d W", temp, watts);
-                write_line(check, line);
+                if (!write_line(line)) return 4;
                 good++;
             }
             if (++attempts >= 5) {
-                if (!good) write_line(check, "sensor reads failed");
+                if (!good && !write_line("sensor reads failed")) return 4;
                 display = display_open(); /* looks for it, sends nothing */
-                write_line(check, display == INVALID_HANDLE_VALUE ? "display: not found" : "display: found");
+                if (!write_line(display == INVALID_HANDLE_VALUE ? "display: not found" : "display: found")) return 4;
                 return good ? 0 : 3;
             }
             continue;

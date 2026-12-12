@@ -6,7 +6,7 @@ Worked out by disassembling the vendor's COOLLEO-DIG 1.0.1.7 for interoperabilit
 
 USB composite device using standard HID drivers. The display channel is the collection with usage page `0xFF01`, usage `0x01`, feature report length 64.
 
-Vendor ID `1A2C` is common on keyboards, so match the product ID **and** the descriptor.
+Vendor ID `1A2C` is common on keyboards, so match both USB IDs and the descriptor. The Windows monitor checks the device's reported VID and PID before validating the HID collection.
 
 ## Report
 

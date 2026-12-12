@@ -22,7 +22,7 @@ Measured on a Ryzen 5 5500 over one minute or more (driver memory not included i
 | Part | Supported |
 |---|---|
 | Display | USB `1A2C:4D84` (tested on one B40S DIG V2) |
-| CPU | Tested only on a Ryzen 5 5500 (Zen 3). Other Ryzen CPUs may work, untested. Intel is not supported |
+| CPU | Ryzen 5 5500 (Zen 3) is the only verified CPU |
 | Windows | 64-bit. Tested only on Windows 11 (build 22000) |
 | Linux | Not yet |
 
@@ -31,11 +31,13 @@ Measured on a Ryzen 5 5500 over one minute or more (driver memory not included i
 1. Download and unzip the release.
 2. Double-click `Install.cmd` and accept the administrator prompt.
 
-The installer adds the [PawnIO](https://pawnio.eu) driver if it is missing (using `winget`), downloads its AMD module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) with a checksum check, checks your sensors, then turns off COOLLEO-DIG's startup task so the two do not fight over the display. If the check fails on an upgrade, the version you already have stays as it is.
+The installer uses WinGet to install [PawnIO](https://pawnio.eu) 2.2.0 when PawnIO is missing. It verifies the checksum of the AMD module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) and checks your sensors before replacing the running copy. It disables the known COOLLEO-DIG startup task if that task is enabled. The uninstaller restores the task if the installer disabled it and leaves PawnIO installed for any other programs that use it.
 
-Run it from your own administrator account, not by typing another account's password.
+Run it from the administrator account you use to sign in. Use the same account for upgrades and removal.
 
-Options: `Install.cmd -Fahrenheit`, and `Install.cmd -KeepVendorApp`, which installs without starting it and leaves COOLLEO-DIG in charge. To remove: run `uninstall.ps1` in `C:\Program Files\B40SDisplay`.
+- `Install.cmd -Fahrenheit` selects Fahrenheit. Pass the option again on upgrades to keep using Fahrenheit.
+- `Install.cmd -KeepVendorApp` keeps B40S Display in standby and removes its Windows Startup entry.
+- To remove B40S Display, run `uninstall.ps1` in `C:\Program Files\B40SDisplay`.
 
 ## Before you install: online games
 
@@ -47,7 +49,7 @@ Temperature is the CPU's `Tctl` and power is the whole processor package. On the
 
 ## Security
 
-The sensor driver requires administrator rights, so the program runs elevated from a scheduled task with no trigger of its own; the Startup entry only asks that task to run. The files live in `Program Files`, which normal programs cannot change. It writes only to a device whose ID and HID descriptor both match.
+The sensor driver requires administrator rights. The Windows Startup entry asks an elevated scheduled task to run a fixed command. The installing account can run the task from its regular session. Administrators and Windows can manage the task. The executable and its dependencies rely on the standard `Program Files` protections. The monitor sends reports only to a device with the matching USB IDs and HID descriptor.
 
 ## Build
 

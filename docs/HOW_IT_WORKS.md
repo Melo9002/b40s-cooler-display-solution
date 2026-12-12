@@ -20,16 +20,16 @@ flowchart TD
 3. **Bar:** temperature / 10, at most 10.
 4. **Send:** put the digits into a 64-byte report ([protocol](PROTOCOL.md)) and send it over USB.
 
-If a reading fails or is implausible (0 °C or less, over 125 °C, over 500 W), nothing is sent. If the reports stop, the cooler turns its display off.
+The monitor skips a report when a sensor read fails, when temperature falls outside 1–125 °C, or when calculated package power exceeds 500 W. Power needs two valid energy samples. A failed counter read clears the baseline. A gap of 30 seconds or more, or a gap long enough to make the counter delta ambiguous at plausible power, discards that interval. The cooler turns its display off when reports stop.
 
 ## Why there are two startup pieces
 
 Reading the CPU needs administrator rights. Windows does not auto-start administrator programs from the Startup list, so:
 
-- the **Startup entry** is what you see and can switch off in Task Manager;
+- the **Startup entry** is what you see and can switch off in Task Manager
 - the **scheduled task** (no trigger of its own) holds the administrator permission, so you are not prompted at every login.
 
-One side effect: any program running under your account can ask that task to start. All it can do is start this one program.
+Programs running under the installing account can request the task's fixed command. The task accepts no caller-supplied arguments. The installer's elevated `--check` diagnostic sends its results to standard output and skips HID writes.
 
 ## What has administrator or kernel access
 
@@ -48,10 +48,12 @@ The program only asks to read. It never writes to the CPU, never uses the networ
 | `C:\Program Files\B40SDisplay\` | Yes |
 | Scheduled task `B40S Cooler Display` | Yes |
 | Startup entry `B40S Cooler Display` (your account) | Yes |
-| Disables `COOLLEO-DIG StartupTask` | Yes, turned back on |
+| Disables an enabled `COOLLEO-DIG StartupTask` in the root task folder | Restored if the installer disabled it and the task still exists |
 | PawnIO driver | No. `winget uninstall --id namazso.PawnIO` |
 
-The installer downloads two things: PawnIO (through `winget`) and the module archive from GitHub (checked against a fixed SHA-256).
+For a fresh dependency install, WinGet selects PawnIO 2.2.0 and verifies the installer hash from its package manifest. A compatible existing PawnIO installation is reused. The installer verifies the AMD module archive and the extracted module against fixed SHA-256 hashes. It checks the module hash when reusing the installed copy.
+
+An upgrade stages and checks the replacement before stopping the current monitor. If a later step fails, it attempts to restore the files, task permissions and Startup settings. If Windows stops midway or restoration fails, `C:\Program Files\B40SDisplay.previous` can contain the old files. Keep that folder until you have verified which copy and startup settings are active. The installer and uninstaller pause when this backup is present.
 
 ## Stopping it
 
