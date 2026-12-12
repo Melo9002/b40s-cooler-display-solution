@@ -58,3 +58,5 @@ An upgrade stages and checks the replacement before stopping the current monitor
 ## Stopping it
 
 End **B40S Cooler Display** in Task Manager. To stop it starting with Windows, switch it off on the Startup tab.
+
+If the process exits unexpectedly, you can start it again from your regular Windows session with `schtasks /run /tn "B40S Cooler Display"`. The forced-exit test on Windows 11 build 22000 did not trigger an automatic restart.
